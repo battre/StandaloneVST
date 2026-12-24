@@ -17,6 +17,7 @@
 
 #include <standalone_vst/standalone_vst.h>
 #include <BinaryData.h>
+#include <cstdlib>
 
 namespace standalonevst
 {
@@ -141,6 +142,15 @@ public:
        #endif
         cloneFileChooser.reset();
         mainWindow.reset();
+
+       #if ! JUCE_DEBUG
+        // All windows, plugin instances, and audio/MIDI devices have been cleanly
+        // released above. Skip C++ static destructors (__cxa_finalize_ranges) in
+        // Release builds so third-party plugins with leaked background threads
+        // (e.g. Arturia AU/VST3 timers, Kontakt ProcessMonitor) cannot crash or
+        // hang during process exit.
+        std::_Exit (0);
+       #endif
     }
 
     void systemRequestedQuit() override
