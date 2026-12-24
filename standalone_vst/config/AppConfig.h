@@ -43,6 +43,17 @@ struct AppInstanceConfig
     std::optional<juce::Point<int>> windowPosition;
 };
 
+struct OpenHistory
+{
+    static constexpr int kMaxRecentInstruments = 10;
+
+    juce::String lastKontaktDirectory;
+    juce::StringArray recentInstruments;
+
+    void recordInstrument (const juce::File& file);
+    static juce::String formatRecentInstrumentLabel (const juce::File& file);
+};
+
 class AppConfig
 {
 public:
@@ -55,6 +66,9 @@ public:
     /** ~/Library/Application Support/Standalone VST/standalone_apps.json */
     static juce::File getCloneRegistryFile();
 
+    /** ~/Library/Application Support/Standalone VST/open_history.json */
+    static juce::File getOpenHistoryFile();
+
     /** Returns the current .app bundle name without extension (e.g. "My Piano Standalone"). */
     static juce::String getCurrentAppBundleName();
 
@@ -66,6 +80,9 @@ public:
 
     static bool saveInstanceConfig (const juce::File& file, const AppInstanceConfig& config);
     static std::optional<AppInstanceConfig> loadInstanceConfig (const juce::File& file);
+
+    static bool saveOpenHistory (const juce::File& file, const OpenHistory& history);
+    static OpenHistory loadOpenHistory (const juce::File& file);
 
     static SavedPluginState capturePluginState (juce::AudioPluginInstance& plugin,
                                                 const juce::PluginDescription& description,

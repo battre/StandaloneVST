@@ -23,7 +23,18 @@ namespace standalonevst
 MainComponent::MainComponent (
     std::function<void (int width, int height, bool isResizable)> onDesiredSizeChangedIn)
     : topBar (TopBarComponent::Callbacks {
-          .onOpenClicked = [this] { openInstrumentDialog(); },
+          .onOpenAction = [this] (TopBarComponent::OpenMenuAction action)
+          {
+              openInstrumentDialog (action);
+          },
+          .onOpenRecentInstrument = [this] (const juce::File& file)
+          {
+              openRecentInstrument (file);
+          },
+          .getRecentInstruments = []
+          {
+              return AppConfig::loadOpenHistory (AppConfig::getOpenHistoryFile()).recentInstruments;
+          },
           .onSaveClicked = [this] { saveConfigForAppName (AppConfig::getCurrentAppBundleName()); },
           .onGainChanged = [this] (float db) { audioEngine.setGainDb (db); },
           .onFxAction = [this] (int slot, TopBarComponent::FxMenuAction action)
@@ -127,27 +138,42 @@ juce::String MainComponent::getSuggestedStandaloneAppName() const
     return "Instrument Standalone";
 }
 
-void MainComponent::openInstrumentDialog()
+void MainComponent::openInstrumentDialog (TopBarComponent::OpenMenuAction action)
 {
-    juce::File initialDir (lastOpenDirectory);
-    if (! initialDir.isDirectory())
+    juce::File initialDir;
+    juce::String title;
+    juce::String patterns;
+
+    switch (action)
     {
-       #if JUCE_WINDOWS
-        initialDir = juce::File ("C:\\Program Files\\Common Files\\VST3");
-       #else
-        initialDir = juce::File ("/Library/Audio/Plug-Ins/VST3");
-       #endif
+        case TopBarComponent::OpenMenuAction::openVst3:
+           #if JUCE_WINDOWS
+            initialDir = juce::File ("C:\\Program Files\\Common Files\\VST3");
+           #else
+            initialDir = juce::File ("/Library/Audio/Plug-Ins/VST3");
+           #endif
+            title = "Select a VST3 instrument";
+            patterns = "*.vst3";
+            break;
+
+        case TopBarComponent::OpenMenuAction::openAu:
+            initialDir = juce::File ("/Library/Audio/Plug-Ins/Components");
+            title = "Select an AU instrument";
+            patterns = "*.component";
+            break;
+
+        case TopBarComponent::OpenMenuAction::openKontakt:
+        {
+            const auto history = AppConfig::loadOpenHistory (AppConfig::getOpenHistoryFile());
+            initialDir = juce::File (history.lastKontaktDirectory);
+            title = "Select a Kontakt .nki instrument";
+            patterns = "*.nki";
+            break;
+        }
     }
+
     if (! initialDir.isDirectory())
         initialDir = juce::File::getSpecialLocation (juce::File::userHomeDirectory);
-
-   #if JUCE_MAC
-    const juce::String title = "Select a VST3, AU, or Kontakt .nki file";
-    const juce::String patterns = "*.vst3;*.component;*.nki";
-   #else
-    const juce::String title = "Select a VST3 or Kontakt .nki file";
-    const juce::String patterns = "*.vst3;*.nki";
-   #endif
 
     activeFileChooser = std::make_unique<juce::FileChooser> (
         title,
@@ -168,12 +194,35 @@ void MainComponent::openInstrumentDialog()
         });
 }
 
+void MainComponent::openRecentInstrument (const juce::File& file)
+{
+    if (! file.exists())
+    {
+        juce::AlertWindow::showMessageBoxAsync (
+            juce::MessageBoxIconType::WarningIcon,
+            "Instrument Not Found",
+            "The instrument file could not be found:\n" + file.getFullPathName());
+        return;
+    }
+
+    handleSelectedInstrumentFile (file);
+}
+
+void MainComponent::recordRecentInstrument (const juce::File& file)
+{
+    const auto historyFile = AppConfig::getOpenHistoryFile();
+    auto history = AppConfig::loadOpenHistory (historyFile);
+    history.recordInstrument (file);
+    AppConfig::saveOpenHistory (historyFile, history);
+}
+
 void MainComponent::handleSelectedInstrumentFile (const juce::File& file)
 {
     lastOpenDirectory = file.getParentDirectory().getFullPathName();
 
     if (file.getFileExtension().equalsIgnoreCase (".nki"))
     {
+        recordRecentInstrument (file);
         loadKontaktNki (file);
         return;
     }
@@ -187,6 +236,8 @@ void MainComponent::handleSelectedInstrumentFile (const juce::File& file)
             "No compatible VST3 or AU plugin was found in:\n" + file.getFullPathName());
         return;
     }
+
+    recordRecentInstrument (file);
 
     if (descriptions.size() == 1)
     {

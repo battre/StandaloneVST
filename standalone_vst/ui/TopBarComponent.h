@@ -30,6 +30,13 @@ public:
     static constexpr int kBarHeight = 40;
     static constexpr int kMinWidth = 640;
 
+    enum class OpenMenuAction
+    {
+        openVst3,
+        openAu,
+        openKontakt
+    };
+
     enum class FxMenuAction
     {
         load,
@@ -40,7 +47,9 @@ public:
 
     struct Callbacks
     {
-        std::function<void()> onOpenClicked;
+        std::function<void (OpenMenuAction action)> onOpenAction;
+        std::function<void (const juce::File& file)> onOpenRecentInstrument;
+        std::function<juce::StringArray()> getRecentInstruments;
         std::function<void()> onSaveClicked;
         std::function<void (float gainDb)> onGainChanged;
         std::function<void (int slotIndex, FxMenuAction action)> onFxAction;
@@ -56,6 +65,7 @@ public:
     void resized() override;
 
 private:
+    void showOpenMenu();
     void showFxMenu (int slotIndex);
     void updateGainLabel (float gainDb);
 

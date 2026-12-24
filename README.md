@@ -155,7 +155,7 @@ open "/Applications/Standalone VST.app"
 
 | Control | Description |
 | --- | --- |
-| **Open** | Opens a file dialog to select a `.vst3`, `.component` (AU), or Kontakt `.nki` file. |
+| **Open** | Opens a dropdown menu to browse **Open VST3**, **Open AU**, or **Open Kontakt** (last used Kontakt folder), or directly reopen any of the 10 most recently used instruments. |
 | **Save** | Saves the current instrument, plugin state, gain, FX slots, and window position for this app's name. Closing the window always quits silently without prompts. |
 | **Gain** | Adjusts pre-FX gain (`-60 dB` to `+12 dB`) with a live dB readout. Double-click the slider to reset to `0.0 dB`. |
 | **FX 1 / FX 2** | Left-click to open the slot menu: **Load…**, **Config** (show/focus floating editor), **Bypass**, and **Clear**. |
@@ -189,6 +189,7 @@ All configuration files live outside the app binaries in:
 ```text
 Standalone VST/
 ├── audio_settings.xml            # Global Audio & MIDI device settings
+├── open_history.json             # Global recent instruments list & last Kontakt folder
 ├── standalone_apps.json          # Registry of cloned standalone apps
 └── <AppName>.json                # Per-instance instrument, gain, and FX state
 ```

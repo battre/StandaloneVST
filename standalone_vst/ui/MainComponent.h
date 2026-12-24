@@ -58,7 +58,9 @@ public:
     void resized() override;
 
 private:
-    void openInstrumentDialog();
+    void openInstrumentDialog (TopBarComponent::OpenMenuAction action);
+    void openRecentInstrument (const juce::File& file);
+    void recordRecentInstrument (const juce::File& file);
     void handleSelectedInstrumentFile (const juce::File& file);
     void loadInstrumentFromDescription (const juce::PluginDescription& desc,
                                         const SavedPluginState* stateToRestore = nullptr,

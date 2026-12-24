@@ -16,6 +16,7 @@
  */
 
 #include "TopBarComponent.h"
+#include "../config/AppConfig.h"
 #include "../hosting/AudioHostEngine.h"
 
 namespace standalonevst
@@ -24,12 +25,8 @@ namespace standalonevst
 TopBarComponent::TopBarComponent (Callbacks callbacksIn)
     : callbacks (std::move (callbacksIn))
 {
-    openButton.setTooltip ("Open a VST3, AU, or Kontakt .nki file");
-    openButton.onClick = [this]
-    {
-        if (callbacks.onOpenClicked)
-            callbacks.onOpenClicked();
-    };
+    openButton.setTooltip ("Open a VST3, AU, or Kontakt .nki instrument");
+    openButton.onClick = [this] { showOpenMenu(); };
     addAndMakeVisible (openButton);
 
     saveButton.setTooltip ("Save current configuration for this app");
@@ -134,6 +131,60 @@ void TopBarComponent::setFxSlotState (int slotIndex,
         slot.button.setColour (juce::TextButton::textColourOffId,
                                bypassed ? juce::Colour (0xffa8a0a0) : juce::Colour (0xffeaf7f1));
     }
+}
+
+void TopBarComponent::showOpenMenu()
+{
+    juce::PopupMenu menu;
+    menu.addItem (1, "Open VST3");
+   #if JUCE_MAC
+    menu.addItem (2, "Open AU");
+   #endif
+    menu.addItem (3, "Open Kontakt");
+
+    juce::StringArray recentPaths;
+    if (callbacks.getRecentInstruments)
+        recentPaths = callbacks.getRecentInstruments();
+
+    constexpr int kRecentBaseId = 100;
+    const int recentCount = juce::jmin (recentPaths.size(), OpenHistory::kMaxRecentInstruments);
+    if (recentCount > 0)
+    {
+        menu.addSeparator();
+        for (int i = 0; i < recentCount; ++i)
+        {
+            const juce::File file (recentPaths[i]);
+            const juce::String label = OpenHistory::formatRecentInstrumentLabel (file);
+            menu.addItem (kRecentBaseId + i, label);
+        }
+    }
+
+    menu.showMenuAsync (
+        juce::PopupMenu::Options().withTargetComponent (&openButton),
+        [this, recentPaths, recentCount] (int result)
+        {
+            if (result == 0)
+                return;
+
+            if (result == 1 && callbacks.onOpenAction)
+            {
+                callbacks.onOpenAction (OpenMenuAction::openVst3);
+            }
+            else if (result == 2 && callbacks.onOpenAction)
+            {
+                callbacks.onOpenAction (OpenMenuAction::openAu);
+            }
+            else if (result == 3 && callbacks.onOpenAction)
+            {
+                callbacks.onOpenAction (OpenMenuAction::openKontakt);
+            }
+            else if (result >= kRecentBaseId)
+            {
+                const int index = result - kRecentBaseId;
+                if (index >= 0 && index < recentCount && callbacks.onOpenRecentInstrument)
+                    callbacks.onOpenRecentInstrument (juce::File (recentPaths[index]));
+            }
+        });
 }
 
 void TopBarComponent::showFxMenu (int slotIndex)

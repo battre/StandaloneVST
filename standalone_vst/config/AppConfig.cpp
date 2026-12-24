@@ -50,6 +50,54 @@ std::optional<SavedPluginState> varToPluginState (const juce::var& v)
 
 }  // namespace
 
+void OpenHistory::recordInstrument (const juce::File& file)
+{
+    const auto fullPath = file.getFullPathName();
+    if (fullPath.isEmpty())
+        return;
+
+    if (file.getFileExtension().equalsIgnoreCase (".nki"))
+        lastKontaktDirectory = file.getParentDirectory().getFullPathName();
+
+    recentInstruments.removeString (fullPath);
+    recentInstruments.insert (0, fullPath);
+
+    while (recentInstruments.size() > kMaxRecentInstruments)
+        recentInstruments.remove (recentInstruments.size() - 1);
+}
+
+juce::String OpenHistory::formatRecentInstrumentLabel (const juce::File& file)
+{
+    const auto fileName = file.getFileName();
+    if (fileName.isEmpty())
+        return file.getFullPathName();
+
+    if (! file.getFileExtension().equalsIgnoreCase (".nki"))
+        return fileName;
+
+    const auto parent = file.getParentDirectory();
+    if (parent == file || parent.getFileName().isEmpty())
+        return fileName;
+
+    if (parent.getFileName().equalsIgnoreCase ("Instruments"))
+    {
+        const auto grandParent = parent.getParentDirectory();
+        if (grandParent != parent && grandParent.getFileName().isNotEmpty())
+            return grandParent.getFileName() + "/" + fileName;
+        return fileName;
+    }
+
+    const auto grandParent = parent.getParentDirectory();
+    if (grandParent != parent && grandParent.getFileName().equalsIgnoreCase ("Instruments"))
+    {
+        const auto libraryDir = grandParent.getParentDirectory();
+        if (libraryDir != grandParent && libraryDir.getFileName().isNotEmpty())
+            return libraryDir.getFileName() + "/" + parent.getFileName() + "/" + fileName;
+    }
+
+    return parent.getFileName() + "/" + fileName;
+}
+
 juce::File AppConfig::getConfigDirectory()
 {
    #if JUCE_MAC
@@ -70,6 +118,11 @@ juce::File AppConfig::getGlobalAudioSettingsFile()
 juce::File AppConfig::getCloneRegistryFile()
 {
     return getConfigDirectory().getChildFile ("standalone_apps.json");
+}
+
+juce::File AppConfig::getOpenHistoryFile()
+{
+    return getConfigDirectory().getChildFile ("open_history.json");
 }
 
 juce::String AppConfig::getCurrentAppBundleName()
@@ -157,6 +210,58 @@ std::optional<AppInstanceConfig> AppConfig::loadInstanceConfig (const juce::File
     }
 
     return config;
+}
+
+bool AppConfig::saveOpenHistory (const juce::File& file, const OpenHistory& history)
+{
+    auto* root = new juce::DynamicObject();
+    root->setProperty ("version", 1);
+    root->setProperty ("lastKontaktDirectory", history.lastKontaktDirectory);
+
+    juce::Array<juce::var> recentArray;
+    const int count = juce::jmin (history.recentInstruments.size(),
+                                  OpenHistory::kMaxRecentInstruments);
+    for (int i = 0; i < count; ++i)
+    {
+        const auto& path = history.recentInstruments[i];
+        if (path.isNotEmpty())
+            recentArray.add (path);
+    }
+    root->setProperty ("recentInstruments", recentArray);
+
+    file.getParentDirectory().createDirectory();
+    const auto jsonText = juce::JSON::toString (juce::var (root), false);
+    return file.replaceWithText (jsonText);
+}
+
+OpenHistory AppConfig::loadOpenHistory (const juce::File& file)
+{
+    OpenHistory history;
+    if (! file.existsAsFile())
+        return history;
+
+    const auto parsed = juce::JSON::parse (file);
+    if (! parsed.isObject())
+        return history;
+
+    history.lastKontaktDirectory = parsed.getProperty ("lastKontaktDirectory", "").toString();
+
+    const auto recentVar = parsed.getProperty ("recentInstruments", juce::var());
+    if (auto* arr = recentVar.getArray())
+    {
+        for (const auto& entry : *arr)
+        {
+            const auto path = entry.toString();
+            if (path.isNotEmpty() && ! history.recentInstruments.contains (path))
+            {
+                history.recentInstruments.add (path);
+                if (history.recentInstruments.size() >= OpenHistory::kMaxRecentInstruments)
+                    break;
+            }
+        }
+    }
+
+    return history;
 }
 
 SavedPluginState AppConfig::capturePluginState (juce::AudioPluginInstance& plugin,

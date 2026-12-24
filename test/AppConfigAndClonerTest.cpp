@@ -113,6 +113,78 @@ TEST (AppConfigTest, RoundTripsInstanceConfig)
     EXPECT_FALSE (loaded->fxSlots[1].has_value());
 }
 
+TEST (AppConfigTest, OpenHistoryTracksRecentInstrumentsAndKontaktDirectory)
+{
+    TempDirGuard temp;
+    const auto historyFile = temp.get().getChildFile ("open_history.json");
+
+    // Non-existent file loads as empty history.
+    const auto empty = AppConfig::loadOpenHistory (historyFile);
+    EXPECT_TRUE (empty.lastKontaktDirectory.isEmpty());
+    EXPECT_TRUE (empty.recentInstruments.isEmpty());
+
+    OpenHistory history;
+    history.recordInstrument (juce::File ("/Library/Audio/Plug-Ins/VST3/SynthA.vst3"));
+    EXPECT_TRUE (history.lastKontaktDirectory.isEmpty());
+    ASSERT_EQ (history.recentInstruments.size(), 1);
+
+    history.recordInstrument (juce::File ("/Users/test/Libraries/Piano/Grand.nki"));
+    EXPECT_EQ (history.lastKontaktDirectory, "/Users/test/Libraries/Piano");
+    ASSERT_EQ (history.recentInstruments.size(), 2);
+    EXPECT_EQ (history.recentInstruments[0], "/Users/test/Libraries/Piano/Grand.nki");
+
+    // Recording a non-Kontakt instrument preserves lastKontaktDirectory.
+    history.recordInstrument (juce::File ("/Library/Audio/Plug-Ins/Components/Organ.component"));
+    EXPECT_EQ (history.lastKontaktDirectory, "/Users/test/Libraries/Piano");
+
+    // Re-opening an earlier instrument moves it to the front without duplicating.
+    history.recordInstrument (juce::File ("/Library/Audio/Plug-Ins/VST3/SynthA.vst3"));
+    ASSERT_EQ (history.recentInstruments.size(), 3);
+    EXPECT_EQ (history.recentInstruments[0], "/Library/Audio/Plug-Ins/VST3/SynthA.vst3");
+
+    // Recording more than 10 instruments keeps only the 10 most recent.
+    for (int i = 0; i < 12; ++i)
+        history.recordInstrument (juce::File ("/Library/Audio/Plug-Ins/VST3/Inst" + juce::String (i) + ".vst3"));
+
+    ASSERT_EQ (history.recentInstruments.size(), OpenHistory::kMaxRecentInstruments);
+    EXPECT_EQ (history.recentInstruments[0], "/Library/Audio/Plug-Ins/VST3/Inst11.vst3");
+    EXPECT_EQ (history.recentInstruments[9], "/Library/Audio/Plug-Ins/VST3/Inst2.vst3");
+
+    // Round-trip through JSON.
+    ASSERT_TRUE (AppConfig::saveOpenHistory (historyFile, history));
+    const auto loaded = AppConfig::loadOpenHistory (historyFile);
+    EXPECT_EQ (loaded.lastKontaktDirectory, "/Users/test/Libraries/Piano");
+    EXPECT_EQ (loaded.recentInstruments, history.recentInstruments);
+}
+
+TEST (AppConfigTest, FormatsRecentInstrumentLabels)
+{
+    EXPECT_EQ (
+        OpenHistory::formatRecentInstrumentLabel (
+            juce::File ("/Library/Audio/Plug-Ins/VST3/Serum.vst3")),
+        "Serum.vst3");
+
+    EXPECT_EQ (
+        OpenHistory::formatRecentInstrumentLabel (
+            juce::File ("/Library/Audio/Plug-Ins/Components/Pianoteq.component")),
+        "Pianoteq.component");
+
+    EXPECT_EQ (
+        OpenHistory::formatRecentInstrumentLabel (
+            juce::File ("/Volumes/SSD_B/8dio/8Dio Electric Cello/Instruments/0 - Master.nki")),
+        "8Dio Electric Cello/0 - Master.nki");
+
+    EXPECT_EQ (
+        OpenHistory::formatRecentInstrumentLabel (
+            juce::File ("/Volumes/SSD_B/8dio/8Dio Electric Cello/Instruments/Articulations/Legato.nki")),
+        "8Dio Electric Cello/Articulations/Legato.nki");
+
+    EXPECT_EQ (
+        OpenHistory::formatRecentInstrumentLabel (
+            juce::File ("/Volumes/SSD_B/MyPiano/Grand.nki")),
+        "MyPiano/Grand.nki");
+}
+
 TEST (PluginLoaderTest, SelectsNewestKontaktVersion)
 {
     EXPECT_EQ (PluginLoader::parseKontaktVersion ("Kontakt"), 0);
